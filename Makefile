@@ -185,9 +185,9 @@ release-tag:
 
 CYBER_REFRESH ?= 1
 
-## Full release build: checks, a cyber data refresh, clean, style, tests, build, SBOM audit, CodeQL, bundle with SBOMs, the full bundle, sign, and checksum.
+## Full release build: checks, a cyber data refresh, clean, style, tests, build, SBOM audit, govulncheck, CodeQL, bundle with SBOMs, the full bundle, sign, and checksum.
 .PHONY: release
-release: release-check $(if $(filter 1,$(CYBER_REFRESH)),cyber-refresh cyber-release-package) clean all sbom-audit codeql-analyze security-gate release-bundle bundle-size-check $(if $(filter 1,$(CYBER_REFRESH)),release-full-bundle) virus-scan release-sign release-checksum
+release: release-check $(if $(filter 1,$(CYBER_REFRESH)),cyber-refresh cyber-release-package) clean all sbom-audit govulncheck codeql-analyze security-gate release-bundle bundle-size-check $(if $(filter 1,$(CYBER_REFRESH)),release-full-bundle) virus-scan release-sign release-checksum
 	@echo ""
 	@echo "=========================================="
 	@echo "Release build complete!"
@@ -252,7 +252,8 @@ MAX_MAP_PACKAGE_BYTES ?= 536870912
 ## from. latest-cut.sh picks the newest date every extract in the profile shares, because
 ## Geofabrik rolls regions over through the day and build.sh refuses to merge two cuts. The
 ## lock in build/maposm/sources.lock is re-pinned to that cut for the rows in scope; commit it
-## or leave it. The release workflow runs this in its own job once the plugin build succeeds; MAP_RELEASE_PROFILE builds a
+## or leave it. The release workflow runs this in its own job once the plugin build succeeds,
+## unless map-carry can copy the set from the previous release; MAP_RELEASE_PROFILE builds a
 ## smaller set locally, e.g. MAP_RELEASE_PROFILE=taiwan. Each package must fit under
 ## MAX_MAP_PACKAGE_BYTES, the 512 MiB maxUploadBytes in server/packages.go. Needs Docker,
 ## network access and about 50 GB of free disk for the full set.
@@ -279,6 +280,31 @@ map-release:
 	done
 	cp build/maposm/sources.lock $(MAP_RELEASE_DIR)/MAP-SOURCES.lock
 	cd $(MAP_RELEASE_DIR) && shasum -a 256 *.pmtiles MAP-SOURCES.lock > PACKAGES.sha256
+	@ls -l $(MAP_RELEASE_DIR)
+
+## Fills build/maposm/release from an earlier release instead of building it: downloads
+## its map packages, PACKAGES.sha256 and MAP-SOURCES.lock, verifies every archive against
+## the checksums, and fails unless every MAP_RELEASE_PROFILE row is present. The release
+## workflow runs it in place of map-release when previous-release.sh names a release to
+## carry forward from: the same major version, built from the same map recipe.
+##
+##   make map-carry FROM=v0.9.0
+##
+## Copies the map packages of an earlier release into build/maposm/release
+.PHONY: map-carry
+map-carry:
+	@[ -n "$(FROM)" ] || { echo "error: set FROM=<release tag>"; exit 1; }
+	rm -rf $(MAP_RELEASE_DIR)
+	mkdir -p $(MAP_RELEASE_DIR)
+	gh release download "$(FROM)" --dir $(MAP_RELEASE_DIR) \
+		--pattern '*.pmtiles' --pattern PACKAGES.sha256 --pattern MAP-SOURCES.lock
+	cd $(MAP_RELEASE_DIR) && shasum -a 256 -c PACKAGES.sha256
+	@for name in $$(grep -v '^#' build/maposm/regions.txt | awk -v p="$(MAP_RELEASE_PROFILE)" 'NF && index("," $$2 ",", "," p ",") { print $$1 }'); do \
+		[ -f "$(MAP_RELEASE_DIR)/$$name.pmtiles" ] || { echo "error: $(FROM) does not carry $$name.pmtiles"; exit 1; }; \
+	done
+	@cd $(MAP_RELEASE_DIR) && for file in *.pmtiles MAP-SOURCES.lock; do \
+		awk '{ sub(/^\*/, "", $$2); print $$2 }' PACKAGES.sha256 | grep -qxF "$$file" || { echo "error: PACKAGES.sha256 in $(FROM) does not cover $$file"; exit 1; }; \
+	done
 	@ls -l $(MAP_RELEASE_DIR)
 
 ## Attaches the release-asset map packages in build/maposm/out/ to an existing
@@ -732,11 +758,52 @@ dist: apply server webapp bundle
 # Quality Targets
 # ====================================================================================
 
+GOLANGCI_LINT_VERSION ?= 2.14.0
+GOLANGCI_LINT_SHA256_linux_amd64 ?= ab90aeb7b066f92a33415b638a50fe5344bbb75a0d32ad30cc248d88f81032ab
+GOLANGCI_LINT_SHA256_linux_arm64 ?= ee7ec5f3453d15ddf106fae5a4d6c71737712348a979d1fe9cd52ec7ea299bae
+GOLANGCI_LINT_SHA256_darwin_amd64 ?= a5667c1c3536be1740133213e1e822bfb8f0d98ea12903174d6d5f635e4ed68d
+GOLANGCI_LINT_SHA256_darwin_arm64 ?= 5ef5f36a7147e91dc58ef9ef4d11bb7bad5ead0c76eb6c01327a73c641d1dcc3
+
 ## Install go tools
-install-go-tools:
+.PHONY: install-go-tools
+install-go-tools: install-golangci-lint
 	@echo Installing go tools
-	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.8.0
-	$(GO) install gotest.tools/gotestsum@v1.13.0
+	GOTOOLCHAIN=$$($(GO) env GOVERSION) $(GO) install gotest.tools/gotestsum@v1.13.0
+
+## Install the pinned golangci-lint release binary, verified against its checksum
+.PHONY: install-golangci-lint
+install-golangci-lint:
+	@if $(GOBIN)/golangci-lint version 2>/dev/null | grep -q "version $(GOLANGCI_LINT_VERSION) "; then \
+		echo "golangci-lint $(GOLANGCI_LINT_VERSION) already installed"; \
+	else \
+		echo "Installing golangci-lint v$(GOLANGCI_LINT_VERSION)..."; \
+		LINT_OS=$$(uname -s | tr '[:upper:]' '[:lower:]'); \
+		LINT_ARCH=$$(uname -m); \
+		case "$$LINT_ARCH" in \
+			x86_64|amd64) LINT_ARCH=amd64 ;; \
+			aarch64|arm64) LINT_ARCH=arm64 ;; \
+		esac; \
+		case "$$LINT_OS-$$LINT_ARCH" in \
+			linux-amd64) LINT_SHA256="$(GOLANGCI_LINT_SHA256_linux_amd64)" ;; \
+			linux-arm64) LINT_SHA256="$(GOLANGCI_LINT_SHA256_linux_arm64)" ;; \
+			darwin-amd64) LINT_SHA256="$(GOLANGCI_LINT_SHA256_darwin_amd64)" ;; \
+			darwin-arm64) LINT_SHA256="$(GOLANGCI_LINT_SHA256_darwin_arm64)" ;; \
+			*) echo "ERROR: no golangci-lint checksum pinned for $$LINT_OS-$$LINT_ARCH."; exit 1 ;; \
+		esac; \
+		LINT_NAME="golangci-lint-$(GOLANGCI_LINT_VERSION)-$$LINT_OS-$$LINT_ARCH"; \
+		LINT_TMP=$$(mktemp -d) || exit 1; \
+		curl -sSfL -o "$$LINT_TMP/$$LINT_NAME.tar.gz" "https://github.com/golangci/golangci-lint/releases/download/v$(GOLANGCI_LINT_VERSION)/$$LINT_NAME.tar.gz" || { rm -rf "$$LINT_TMP"; exit 1; }; \
+		if [ "$$(shasum -a 256 "$$LINT_TMP/$$LINT_NAME.tar.gz" | cut -d' ' -f1)" != "$$LINT_SHA256" ]; then \
+			echo "ERROR: $$LINT_NAME.tar.gz does not match GOLANGCI_LINT_SHA256_$${LINT_OS}_$$LINT_ARCH."; \
+			rm -rf "$$LINT_TMP"; \
+			exit 1; \
+		fi; \
+		tar -xzf "$$LINT_TMP/$$LINT_NAME.tar.gz" -C "$$LINT_TMP" || { rm -rf "$$LINT_TMP"; exit 1; }; \
+		mkdir -p $(GOBIN); \
+		install -m 0755 "$$LINT_TMP/$$LINT_NAME/golangci-lint" $(GOBIN)/golangci-lint || { rm -rf "$$LINT_TMP"; exit 1; }; \
+		rm -rf "$$LINT_TMP"; \
+		echo "golangci-lint v$(GOLANGCI_LINT_VERSION) installed"; \
+	fi
 
 ## Runs eslint and golangci-lint
 .PHONY: check-style
@@ -1161,6 +1228,28 @@ endif
 .PHONY: sbom-audit
 sbom-audit: sbom sbom-scan license-check
 
+GOVULNCHECK_VERSION ?= v1.9.0
+GOVULNCHECK_DIR := $(GOBIN)/govulncheck-$(GOVULNCHECK_VERSION)
+GOVULNCHECK := $(GOVULNCHECK_DIR)/govulncheck
+
+## Install govulncheck
+.PHONY: install-govulncheck
+install-govulncheck:
+	@if [ ! -x "$(GOVULNCHECK)" ]; then \
+		echo "Installing govulncheck $(GOVULNCHECK_VERSION)..."; \
+		mkdir -p $(GOVULNCHECK_DIR); \
+		GOBIN=$(GOVULNCHECK_DIR) $(GO) install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION); \
+	else \
+		echo "govulncheck already installed"; \
+	fi
+
+## Fail on any Go vulnerability the server's code can reach
+.PHONY: govulncheck
+govulncheck: install-govulncheck apply
+ifneq ($(HAS_SERVER),)
+	$(GOVULNCHECK) ./...
+endif
+
 # ====================================================================================
 # CodeQL Security Analysis
 # ====================================================================================
@@ -1202,13 +1291,13 @@ install-codeql:
 
 ## Run CodeQL analysis on Go code
 .PHONY: codeql-go
-codeql-go: install-codeql
+codeql-go: install-codeql apply
 ifneq ($(HAS_SERVER),)
 	@echo "Running CodeQL analysis on Go code..."
 	@rm -rf $(CODEQL_DB_DIR)/go
 	@mkdir -p $(CODEQL_DB_DIR)/go
 	@mkdir -p dist
-	$(CODEQL) database create $(CODEQL_DB_DIR)/go --language=go --source-root=server --overwrite
+	$(CODEQL) database create $(CODEQL_DB_DIR)/go --language=go --source-root=. --command='$(GO) build ./server/... ./bridgeclient/...' --overwrite
 	$(CODEQL) database analyze $(CODEQL_DB_DIR)/go --format=sarif-latest --output=dist/codeql-go.sarif -- codeql/go-queries
 	@echo "Go CodeQL results: dist/codeql-go.sarif"
 endif

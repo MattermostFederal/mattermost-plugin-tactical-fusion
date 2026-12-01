@@ -1,6 +1,7 @@
 # Supply-chain scanning on every PR and every push to main:
 #   - SBOM (CycloneDX) for the Go server and the npm webapp
 #   - Grype CVE scan of both SBOMs, gated at HIGH
+#   - govulncheck of the Go module, gated on any reachable vulnerability
 #   - CodeQL static analysis of Go and JavaScript/TypeScript
 # SARIF from every scanner is uploaded to GitHub Code Scanning so
 # findings show up inline on the PR and in the Security tab.
@@ -13,6 +14,8 @@
 # Build gates:
 #   - Grype:  --fail-on high blocks HIGH/CRITICAL CVEs (see .grype.yaml
 #             for any documented, time-boxed exceptions)
+#   - govulncheck: `make govulncheck` fails on a vulnerability the code
+#             can reach
 #   - CodeQL: `make security-gate` fails on error-level SARIF findings
 #   - SARIF upload to Code Scanning: required, no bypass
 #
@@ -57,7 +60,7 @@ jobs:
           cache: true
 
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -78,7 +81,7 @@ jobs:
         run: make license-check
 
       - name: Upload SBOM artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sbom
           path: dist/sbom/
@@ -115,7 +118,7 @@ jobs:
       - name: Upload Go Grype SARIF to code scanning
         if: always() && steps.grype-server.outputs.sarif != ''
         continue-on-error: ${{ github.event.repository.private }}
-        uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+        uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           sarif_file: ${{ steps.grype-server.outputs.sarif }}
           category: grype-server
@@ -142,10 +145,28 @@ jobs:
       - name: Upload webapp Grype SARIF to code scanning
         if: always() && steps.grype-webapp.outputs.sarif != ''
         continue-on-error: ${{ github.event.repository.private }}
-        uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+        uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           sarif_file: ${{ steps.grype-webapp.outputs.sarif }}
           category: grype-webapp
+
+  govulncheck:
+    name: govulncheck (reachable Go vulnerabilities)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run govulncheck
+        run: make govulncheck
 
   codeql:
     name: CodeQL static analysis (Go + JS/TS)
@@ -165,7 +186,7 @@ jobs:
           cache: true
 
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -202,7 +223,7 @@ jobs:
       - name: Upload Go CodeQL SARIF to code scanning
         if: always() && hashFiles('dist/codeql-go.sarif') != ''
         continue-on-error: ${{ github.event.repository.private }}
-        uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+        uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           sarif_file: dist/codeql-go.sarif
           category: codeql-go
@@ -211,14 +232,14 @@ jobs:
       - name: Upload JS/TS CodeQL SARIF to code scanning
         if: always() && hashFiles('dist/codeql-js.sarif') != ''
         continue-on-error: ${{ github.event.repository.private }}
-        uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+        uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           sarif_file: dist/codeql-js.sarif
           category: codeql-js
 
       - name: Upload CodeQL SARIF as workflow artifact
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: codeql-sarif
           path: dist/codeql-*.sarif

@@ -2,7 +2,7 @@
 # merged). Runs the full security-gated release pipeline via `make
 # release`, which chains:
 #   release-check -> cyber-refresh -> cyber-release-package -> clean
-#   -> all -> sbom-audit -> codeql-analyze
+#   -> all -> sbom-audit -> govulncheck -> codeql-analyze
 #   -> security-gate -> release-bundle -> virus-scan -> release-sign
 #   -> release-checksum
 #
@@ -97,7 +97,7 @@ jobs:
           cache: true
 
       - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -144,7 +144,7 @@ jobs:
       # won't produce both SARIFs.
       - name: Upload Go CodeQL SARIF to code scanning
         if: always() && hashFiles('dist/codeql-go.sarif') != ''
-        uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+        uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           sarif_file: dist/codeql-go.sarif
           category: codeql-go-release
@@ -155,7 +155,7 @@ jobs:
 
       - name: Upload JS/TS CodeQL SARIF to code scanning
         if: always() && hashFiles('dist/codeql-js.sarif') != ''
-        uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+        uses: github/codeql-action/upload-sarif@6f2ac81f5cd81fe351a197ba0b00d91d03cd2aee # v4.39.0
         with:
           sarif_file: dist/codeql-js.sarif
           category: codeql-js-release
@@ -165,7 +165,7 @@ jobs:
           sha: ${{ steps.relsha.outputs.sha }}
 
       - name: Hand the release files to the publish job
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-files
           path: |
@@ -190,7 +190,7 @@ jobs:
       RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Download the release files
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-files
 
@@ -274,9 +274,12 @@ jobs:
             ### Map packages
 
             The plugin bundles two offline detail-map areas (Hawaii and Guam). Every other area is
-            built from OpenStreetMap for this release and attached as a separate `.pmtiles` asset,
-            with `PACKAGES.sha256` beside them and `MAP-SOURCES.lock` naming the Geofabrik extracts
-            and the one cut they were built from. The map assets arrive after the plugin bundle:
+            built from OpenStreetMap and attached as a separate `.pmtiles` asset, with
+            `PACKAGES.sha256` beside them and `MAP-SOURCES.lock` naming the Geofabrik extracts and
+            the one cut they were built from. A major release rebuilds them from a fresh cut. A
+            minor or patch release carries the previous release's packages forward unchanged when
+            the map recipe has not changed since, and rebuilds them when it has or when no earlier
+            release carries a full set. The map assets arrive after the plugin bundle:
             they build in their own job, which starts once the plugin build succeeds. Download only what you need, then set **Detail map package
             directory** (`LocationMapPackagesDir`) in the System Console and copy the files
             there, or upload them under **Installed detail areas**. They are separate
@@ -319,15 +322,32 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_TAG }}
+          fetch-depth: 0
           persist-credentials: false
 
+      - name: Choose whether to carry the previous release's maps forward
+        id: carry
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          from=$(./build/maposm/previous-release.sh "$RELEASE_TAG")
+          echo "from=$from" >> "$GITHUB_OUTPUT"
+
+      - name: Copy the map packages from the previous release
+        if: steps.carry.outputs.from != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: make map-carry FROM="${{ steps.carry.outputs.from }}"
+
       - name: Set up Go
+        if: steps.carry.outputs.from == ''
         uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
 
       - name: Build the map packages from the latest shared Geofabrik cut
+        if: steps.carry.outputs.from == ''
         run: make map-release
 
       - name: Attach the map packages to the release

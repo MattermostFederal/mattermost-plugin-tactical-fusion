@@ -6,8 +6,8 @@ Mattermost Tactical Fusion enriches conversations with mission-relevant context:
 geospatial data, CoT, time zones, IP intelligence, CVEs, and other operational
 information. The server is Go, the webapp TypeScript/React.
 
-Shipped today: the decorator framework and six decorators, DTG, Location,
-Airfields, Aviation reports, Frequencies and Cyber context, plus the bundled
+Shipped today: the decorator framework and seven decorators, DTG, Location,
+Airfields, Aviation reports, Frequencies, Notes and Cyber context, plus the bundled
 offline map, the Cursor on Target renderer and the GeoJSON renderer. The rest is
 not implemented.
 
@@ -27,10 +27,14 @@ right-hand sidebar, and a standalone server-rendered page.
 | `configuration.go` | Config struct and `OnConfigurationChange`, plus `dtgFormats`/`locationFormats`/`locationMaps` |
 | `hooks.go` | `MessageWillBePosted`, `decoratePost`, `stampStandalonePost`, the post size constants |
 | `hooks_stamp.go` | The forged-type strip, `runStamper`, the props ladder, the attachment ownership check |
+| `hooks_cot.go`, `hooks_geojson.go` | The Cursor on Target and GeoJSON stampers: the fence and attachment sources, the refusal notices |
 | `hooks_avreport.go` | The aviation report stamper: the fence and bare sources, the attachment gate, the two rungs |
-| `http.go` | `ServeHTTP`: `/decorate/<type>`, `/map`, `/api/v1/*`, and the session gate |
-| `api.go` | Authenticated JSON API: `/preferences`, `/convert`, `/features`, `/airport`, `/avreport`, `/decorate`, `/link` |
+| `http.go` | `ServeHTTP`: its recover, `/decorate/<type>`, `/map`, `/packages/<name>`, `/api/v1/*`, `/bridge/v1/*`, `/mcp`, and the session gate |
+| `api.go` | Authenticated JSON API: `/preferences`, `/convert`, `/features`, `/airport`, `/avreport`, `/packages`, `/decorate`, `/link` |
+| `api_cyber.go`, `api_cyber_datasets.go` | `/api/v1/cyber`, and the system-admin-only `/api/v1/cyber/datasets` behind the System Console's loaded-datasets view |
+| `mappost.go` | `/map?post=<id>`: the overlay map page for a stamped post, found through `stampedTypes` |
 | `mapairport.go` | `/map?airport=<ident>`: the airfield map page, rendered through the overlay shell |
+| `packages.go` | Detail map packages: discovery in the package directory, header validation, install and remove |
 | `bridge.go` | The plugin bridge: `/bridge/v1/{decorate,link,info,airport}` for other plugins, and the `decorate`/`link` operations `/api/v1` shares |
 | `mcp.go`, `mcp_tools.go`, `mcp_decode_tools.go`, `mcp_create_tools.go`, `mcp_cyber_tool.go` | The Agents MCP server: the `/mcp` endpoint, its lifecycle, the link and lookup tools, the tools that decode reports, CoT, GeoJSON, frequencies and date-time groups, the two that build CoT and GeoJSON, and the batch cyber indicator lookup |
 | `preferences.go`, `preferences_cache.go` | Per-reader KV store and its cluster-aware cache |
@@ -61,7 +65,9 @@ right-hand sidebar, and a standalone server-rendered page.
 | `src/decorators/location/map/` | `LocationMap` (presentation) and `use_map_instance.ts` (the MapLibre lifecycle); `paint.ts` (the simplestyle gate), `overlay.ts` (what is drawn), `bounds.ts` (framing), `label.ts` (the accessible text); MapLibre loading, the basemap reader, span arithmetic |
 | `src/page/` | Standalone pages' entry point, built by a second webpack config into `public/app/page.js` |
 | `src/components/rhs/` | `RhsView` and `RhsTitle` |
-| `src/preferences/`, `src/features/` | Module-state caches in front of the two API routes |
+| `src/panels.ts` | The table of what the right-hand sidebar can show, decorators and the non-decorator cards alike |
+| `src/preferences/`, `src/features/`, `src/packages/` | Module-state caches in front of `/preferences`, `/features` and `/packages` |
+| `src/admin/` | The System Console custom settings: the detail map package uploader and the loaded cyber datasets |
 | `src/bridge/` | `window.TacticalFusion` for other plugins' webapps: `decorate`, `link`, the `Link` component, the ready event |
 
 ### Elsewhere
@@ -214,14 +220,17 @@ a type a later release adds render as genuine once it ships. Decoration writes
 `stampedTypes` is only how `/map?post=` finds a blob.
 
 **A bare report is only the report.** A report posted without a fence is read
-only when the text carries no lower case, and, over several lines, no markdown
+only when the text carries no letter that is not upper case, so caseless
+scripts such as Arabic and CJK stay prose too, and, over several lines, no markdown
 metacharacter; otherwise the author's own words would be folded into a "Not
 decoded" cell or a card forever. A fence is the author saying what it holds.
 
 **`/bridge/v1` is gated only on `Mattermost-Plugin-ID`, so it may never answer
 with per-user or per-channel data.** A plugin request carries no reader. Every
 bridge answer is a pure function of the request and the admin switches; a route
-that needs a reader belongs somewhere a user id is proven. Within `v1` changes are
+that needs a reader belongs somewhere a user id is proven. `sessionUserID` returns
+no reader for any request carrying that header, so a plugin request reaching
+`/api/v1` or a page route is treated as signed out. Within `v1` changes are
 additive only, because the callers are other teams' plugins.
 
 **`/mcp` is the one transport that may read a reader, and only through
@@ -306,6 +315,7 @@ side moves alone. Change both halves together.
 | The GeoJSON panel's hideable sections: ids, labels, order | `TestWebappGeoJSONSectionCatalogMatches` |
 | The GeoJSON props shape, walked rather than scraped | `TestWebappGeoJSONShapeMatches` |
 | The GeoJSON reader truncating nothing | `TestWebappGeoJSONTruncatesNothing` |
+| The GeoJSON caps a forged blob is refused at, rather than truncated to | `TestWebappGeoJSONCapsMatch` |
 | The CoT props shape: every key Go writes and the webapp reads | `TestWebappCotShapeMatches`, on a fixture built from `cot.FixtureDetail()` |
 | The `<detail>` extension registry: every key it can write | Same test, plus `TestEveryRegisteredKeyIsWrittenFromTheFixture` |
 | The CoT semantic classes | `TestWebappCotClassesMatch` |
@@ -380,16 +390,16 @@ Releases are automated with **release-please** driven by
   footer sets the version directly.
 - **Do not hand-edit `plugin.json`'s `version` or `CHANGELOG.md`.**
   release-please owns them through its Release PR.
-- A release ships when the maintainer merges the open "chore(main): release
-  X.Y.Z" PR.
+- release-please opens its "chore(main): release X.Y.Z" PR as a draft. A
+  release ships when the maintainer marks it ready and merges it.
 - Only `release.yml`'s `publish` job holds the signing key. It runs in the
   `release` environment and runs no repository code; the build job, which runs
   the whole toolchain, never sees the key. Keep `PLUGIN_SIGNING_KEY` and its
   passphrase as secrets of that environment, never of the repository or the
   organization, where any branch's workflow could read them. A release refuses
   a tag whose commit is not on `main`.
-- Every tool the release runs is pinned: `GRYPE_VERSION`, `cyclonedx-npm` as an
-  exact dev dependency, and the CodeQL bundle by `CODEQL_SHA256_linux64` and
+- Every tool the release runs is pinned: `GRYPE_VERSION`,
+  `GOVULNCHECK_VERSION`, `cyclonedx-npm` as an exact dev dependency, and the CodeQL bundle by `CODEQL_SHA256_linux64` and
   `CODEQL_SHA256_osx64`. Bump a pin deliberately, never to `latest`.
 - `make release` refreshes the cyber data before it builds: `cyber-refresh`
   fetches every source and rebuilds the embedded catalogs and `assets/cyber` in
@@ -410,16 +420,35 @@ Releases are automated with **release-please** driven by
   map-release`: every `release`-profile row of `build/maposm/regions.txt` built
   from one fresh Geofabrik cut (`latest-cut.sh` picks the newest date every
   extract shares), each held under the 512 MiB package upload limit, attached
-  with `PACKAGES.sha256` and `MAP-SOURCES.lock`. The bundled Hawaii and Guam
-  archives are never rebuilt by a release.
+  with `PACKAGES.sha256` and `MAP-SOURCES.lock`. Only a major version bump
+  rebuilds them that way: a minor or patch release runs `make map-carry` instead,
+  copying and re-verifying the previous release's set, unless
+  `build/maposm/previous-release.sh` finds the map recipe or toolchain pins
+  changed since that release or a package missing from it. The bundled Hawaii
+  and Guam archives are never rebuilt by a release.
 
 ## CI and security
 
 Workflows: `pr.yml` (style/test/build), `security.yml` (SBOM plus Grype plus
-CodeQL into Code Scanning), `release-please.yml`, `release.yml`. Everything is
-reproducible locally, so verify with `make check-style && make test`,
-`make sbom-audit`, `make codeql-analyze && make security-gate`, and `make
-release` for the full tagged pipeline.
+CodeQL into Code Scanning, and govulncheck), `release-please.yml`,
+`release.yml`, `preview.yml`. Everything is reproducible locally, so verify with `make
+check-style && make test`, `make sbom-audit`, `make govulncheck`, `make
+codeql-analyze && make security-gate`, and `make release` for the full tagged
+pipeline.
+
+The `preview` label on a PR runs `preview.yml`, which stands up a throwaway
+Mattermost server with the `plugin-dist` artifact `pr.yml` built and posts the
+URL on the PR. The workflow never runs PR code on its runner, though the
+preview server does run the PR's plugin build, and it is a verbatim copy of
+`templates/preview.yml` in the private `MattermostFederal/pr-preview` repo, whose
+README documents the hook contract. What a preview does beyond installing the
+bundle lives in `.preview/deploy.sh`, the part of `make deploy` a preview can do:
+it fetches the latest release's map packages and cyber datasets into the
+server's data directory, verified against `PACKAGES.sha256` and
+`DATASETS.sha256` and kept across redeploys, and points `LocationMapPackagesDir`
+and `CyberDatasetsDir` at them. The `@fusion` agent is left out because it needs
+an OpenAI key. The hook is read from the base branch, so a change to it reaches
+previews only after it merges. Keep it in step with `make deploy`.
 
 Suppress a false-positive CVE in `.grype.yaml` with a documented reason, never
 blanket-ignore, and note that suppression is not available for anything that
@@ -429,8 +458,10 @@ or pin.
 `make virus-scan` (`build/virus-scan.sh`) unpacks each bundle and fails on any
 ClamAV finding `build/virus-allowlist.txt` does not name as a (path glob,
 signature) pair, and on any scan error. Allow a pair only for a proven false
-positive, with the reason and how it was found; the bundled MITRE ATT&CK text is
-the one entry today.
+positive, with the reason and how it was found, and prefer changing the
+generated text when the match is in data we build: `attackText` defangs web shell
+paths (`IISpool[.]aspx`) because the bundled MITRE ATT&CK text matched
+`Win.Downloader.Agent-9865457-0`, so the list has no entries today.
 
 GitHub Actions are pinned to full commit SHAs with a `# vX.Y.Z` comment. Resolve
 the tag to its SHA when adding or bumping one, and keep the comment accurate.
