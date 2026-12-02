@@ -177,6 +177,14 @@
                         "help_text": "A directory on this server holding detail map packages, which are the OpenStreetMap archives drawn above zoom 10. Drop a file named <command>-<area>.pmtiles into it, such as indopacom-hawaii.pmtiles, and the area appears without restarting anything. A package here replaces a bundled one of the same name. Leave this empty to use only the packages the plugin ships. In a cluster every node must see this directory, because each node serves the archives it can read; a package on one node alone is drawn for some readers and not others."
                     },
                     {
+                        "key": "LocationMapRouteSourcePlugins",
+                        "display_name": "Route source plugins",
+                        "type": "text",
+                        "default": "",
+                        "placeholder": "com.mattermost.tpfdd-coord",
+                        "help_text": "Plugin ids, separated by commas, whose routes the full-window map page may draw. A link to /map?source= names a path under /plugins/<id>/ on this server, and the reader's browser fetches it with the reader's own session; this server never fetches it. A source from any plugin not listed here is refused before the page loads. Leave this empty to turn route source maps off."
+                    },
+                    {
                         "key": "LocationMapPackages",
                         "display_name": "Installed detail areas",
                         "type": "custom",

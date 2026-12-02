@@ -131,6 +131,11 @@ func (p *Plugin) route(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		if source := r.URL.Query().Get(sourceParam); source != "" {
+			p.serveRouteSourceMapPage(w, r, source)
+			return
+		}
+
 		location.RenderMapPage(w, r.URL.Query(), p.packageNames())
 		return
 	}

@@ -49,6 +49,8 @@ const (
 	// command could not be registered, so the plugin refuses to start.
 	PluginCommandRegistrationFailed = 10001
 
+	PluginRouteSourcePluginIgnored = 10002
+
 	// server/hooks.go (11000-11999)
 
 	// HooksDecoratePanic is a warn recording that a decorator panicked while
@@ -165,6 +167,8 @@ const (
 	HTTPPackageNotAuthorized = 12010
 
 	HTTPPanic = 12011
+
+	HTTPMapRouteSourceRefused = 12012
 
 	// server/api.go (13000-13999)
 
@@ -468,6 +472,7 @@ const (
 var AllCodes = []int{
 	PluginRegistryFailed,
 	PluginCommandRegistrationFailed,
+	PluginRouteSourcePluginIgnored,
 
 	HooksDecoratePanic,
 	HooksDecorationTooLong,
@@ -505,6 +510,7 @@ var AllCodes = []int{
 	HTTPMapAirportUnavailable,
 	HTTPPackageNotAuthorized,
 	HTTPPanic,
+	HTTPMapRouteSourceRefused,
 
 	APINotAuthorized,
 	APINotFound,

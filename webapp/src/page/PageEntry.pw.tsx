@@ -5,6 +5,7 @@ import PageEntryHarness from './PageEntryHarness';
 import type {Plant} from './PageEntryHarness';
 
 import {expect, test} from '../../playwright/ct-coverage';
+import {serveMapAssets} from '../decorators/location/map/asset_fixtures';
 
 /*
  * The page bundle's entry point, which is what a client with no Mattermost
@@ -196,4 +197,34 @@ test('an overlay shell mounts the overlay view, not the readings', async ({mount
     // The readings table is the other view, and mounting it here would mean the
     // entry point had fallen through to the coordinate path.
     await expect(root).not.toContainText('MGRS');
+});
+
+test('a route source shell fetches its source and draws the routes it answers with', async ({mount, page}) => {
+    await serveMapAssets(page);
+    await page.route('**/plugins/com.example.routes/**', (route) => route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+            version: '1',
+            title: 'QA700 / 09RQT',
+            routes: [{label: 'A011',
+stops: [
+                {label: 'FT HOOD', lat: 31.134, lon: -97.775},
+                {label: 'DHAHRAN', lat: 26.2654, lon: 50.152},
+                {label: 'CAMP ARIF', unresolved: 'ambiguous'},
+            ]}],
+        }),
+    }));
+
+    await load(mount, page, {
+        mode: 'overlay',
+        overlayKind: 'route-source',
+        overlay: JSON.stringify({source: '/plugins/com.example.routes/route'}),
+    });
+
+    const root = page.locator('#page-root');
+
+    await expect(root).toContainText('QA700 / 09RQT');
+    await expect(root).toContainText('CAMP ARIF: ambiguous');
+    await expect(root).toContainText('World map showing 1 route, 2 stops placed.');
 });

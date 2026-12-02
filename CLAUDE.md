@@ -34,6 +34,7 @@ right-hand sidebar, and a standalone server-rendered page.
 | `api_cyber.go`, `api_cyber_datasets.go` | `/api/v1/cyber`, and the system-admin-only `/api/v1/cyber/datasets` behind the System Console's loaded-datasets view |
 | `mappost.go` | `/map?post=<id>`: the overlay map page for a stamped post, found through `stampedTypes` |
 | `mapairport.go` | `/map?airport=<ident>`: the airfield map page, rendered through the overlay shell |
+| `maproute.go` | `/map?source=<path>`: the route source map page, its source check against `LocationMapRouteSourcePlugins`, rendered through the overlay shell |
 | `packages.go` | Detail map packages: discovery in the package directory, header validation, install and remove |
 | `bridge.go` | The plugin bridge: `/bridge/v1/{decorate,link,info,airport}` for other plugins, and the `decorate`/`link` operations `/api/v1` shares |
 | `mcp.go`, `mcp_tools.go`, `mcp_decode_tools.go`, `mcp_create_tools.go`, `mcp_cyber_tool.go` | The Agents MCP server: the `/mcp` endpoint, its lifecycle, the link and lookup tools, the tools that decode reports, CoT, GeoJSON, frequencies and date-time groups, the two that build CoT and GeoJSON, and the batch cyber indicator lookup |
@@ -61,6 +62,7 @@ right-hand sidebar, and a standalone server-rendered page.
 | `src/decorators/{dtg,location,airport,frequency,note,cyber}/` | Panels, hovers, and per-decorator clients; `frequency/bands.ts` is the band table the Go side is held to; `note/NoteMarkdown.tsx` renders through Mattermost's `window.PostUtils` and falls back to the source |
 | `src/cot/` | The Cursor on Target post body, its card and its map |
 | `src/geojson/` | The GeoJSON post body, its card, its map, its panel and its reader |
+| `src/routesource/` | The route source page: the document reader and its caps, the same-origin fetch, stop placement, the map, the legend and the version poll |
 | `src/avreport/` | The aviation report reader, client, card, post body, panel, hover and map; `src/decorators/avreport/` is the link's decorator entry |
 | `src/decorators/location/map/` | `LocationMap` (presentation) and `use_map_instance.ts` (the MapLibre lifecycle); `paint.ts` (the simplestyle gate), `overlay.ts` (what is drawn), `bounds.ts` (framing), `label.ts` (the accessible text); MapLibre loading, the basemap reader, span arithmetic |
 | `src/page/` | Standalone pages' entry point, built by a second webpack config into `public/app/page.js` |
@@ -244,6 +246,14 @@ test calls every registered tool with no user id to keep that deliberate. The
 route sits above the method check and the session gate: MCP is POST, and a
 plugin request has no session to redirect.
 
+**A route source is fetched by the reader's browser, never by the server.**
+`/map?source=` names a path under `/plugins/<id>/` for an id an admin allowed,
+and the server refuses any other source before it renders a page that could
+fetch it. The page checks the path again, fetches it same-origin with the
+reader's session and `redirect: 'error'`, and draws nothing from a body its
+reader refuses. The server never sees the body, which is what keeps per-user
+route data off `/bridge/v1`.
+
 **`plugin.json` may not contain a backtick.** Both generated manifests embed it
 inside a literal a backtick terminates, so one breaks the Go and the webapp build
 at once, hundreds of lines from the cause.
@@ -291,6 +301,7 @@ side moves alone. Change both halves together.
 | The `/features` payload | `TestWebappFeatureShapeMatches` |
 | The `/airport` payload, walked through every nested interface | `TestWebappAirportShapeMatches` |
 | The ident and IATA shapes, and the airfield map kind | `TestWebappAirportIdentShapeMatches`, `TestWebappAirportMapKindMatches` |
+| The route source overlay kind, path prefix, byte cap and segment minimum, and the paths both sides accept and refuse | `TestWebappRouteSourceShapeMatches`, and `route_source_paths.json`, which `maproute_test.go` and `types.spec.ts` both read |
 | The 30 minute cache TTL | `TestWebappCacheLifetimeMatches` |
 | The `data-maps` attribute and its tokens | `TestWebappMapSurfaceAttributeMatches` |
 | The cyber wire shapes: names, types and order | `TestWebappCyber*ShapeMatches` |

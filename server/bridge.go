@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -156,7 +157,7 @@ func (p *Plugin) serveBridgeInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeAPIJSON(w, http.StatusOK, p.bridgeInfo())
+	writeAPIJSON(w, http.StatusOK, p.bridgeInfo(callingPluginID(r)))
 }
 
 func serveBridgeAirport(w http.ResponseWriter, r *http.Request) {
@@ -291,7 +292,7 @@ func parsesWithEveryFormat(typ, token string, ref time.Time) bool {
 	return ok
 }
 
-func (p *Plugin) bridgeInfo() bridgeclient.InfoResponse {
+func (p *Plugin) bridgeInfo(caller string) bridgeclient.InfoResponse {
 	config := p.getConfiguration()
 	enabled := map[string]bool{
 		dtg.Type:       config.EnableDTG,
@@ -308,12 +309,17 @@ func (p *Plugin) bridgeInfo() bridgeclient.InfoResponse {
 		APIVersion:    bridgeclient.APIVersion,
 		Types:         []string{},
 		EnabledTypes:  []string{},
+		Capabilities:  []string{},
 	}
 	for _, d := range p.decorators.All() {
 		info.Types = append(info.Types, d.Type())
 		if enabled[d.Type()] {
 			info.EnabledTypes = append(info.EnabledTypes, d.Type())
 		}
+	}
+
+	if config.locationMaps().Page && slices.Contains(config.routeSourcePlugins(), caller) {
+		info.Capabilities = append(info.Capabilities, bridgeclient.CapabilityRouteSource)
 	}
 
 	return info

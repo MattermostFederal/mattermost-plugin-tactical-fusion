@@ -89,6 +89,11 @@
                     <td><code>PluginCommandRegistrationFailed</code> <span class="level">Error</span></td>
                     <td>The <code>/tactical-fusion</code> slash command could not be registered, so the plugin refuses to start. Usually another plugin has already claimed the trigger word.</td>
                 </tr>
+                <tr>
+                    <td><code>TF-10002</code></td>
+                    <td><code>PluginRouteSourcePluginIgnored</code> <span class="level">Warn</span></td>
+                    <td>An entry in <a href="admin.html#location-map-route-source-plugins">Route source plugins</a> is not a valid plugin id, or is this plugin's own id, so it is ignored. Logged each time the settings are saved, with the ignored entries, so a mistyped id does not leave every map from that plugin refused with <code>TF-12012</code> and nothing saying why.</td>
+                </tr>
             </tbody>
         </table>
 
@@ -268,6 +273,11 @@
                     <td><code>TF-12009</code></td>
                     <td><code>HTTPMapAirportUnavailable</code> <span class="level">404</span></td>
                     <td><code>There is no map here.</code> The one answer <code>/map?airport=</code> gives for every way it can decline: a value that is not four upper-case letters, and an airfield code this build's database does not hold. One code, as the post address has one, so the address cannot be used to probe the database a code at a time.</td>
+                </tr>
+                <tr>
+                    <td><code>TF-12012</code></td>
+                    <td><code>HTTPMapRouteSourceRefused</code> <span class="level">400</span></td>
+                    <td><code>That is not a route source this map may draw.</code> <code>/map?source=</code> was given a path that is not under <code>/plugins/&lt;id&gt;/</code> for a plugin named in <a href="admin.html#location-map-route-source-plugins">Route source plugins</a>, one longer than 2048 bytes once encoded, or one that carries a scheme, a host, a <code>.</code> or <code>..</code> segment, an encoded slash, a backslash or a fragment. The page refuses before it loads, so the reader's browser never fetches the source. See <a href="integration.html#route-source">Route source maps</a>.</td>
                 </tr>
                 <tr>
                     <td><code>TF-12010</code></td>

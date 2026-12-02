@@ -628,6 +628,7 @@
                 <tr><td><a href="#enable-location-map-panel"><code>EnableLocationMapPanel</code></a></td><td>The sidebar panel and the hover card</td><td>On</td></tr>
                 <tr><td><a href="#enable-location-map-inline"><code>EnableLocationMapInline</code></a></td><td>The map under a coordinate-only post</td><td>On</td></tr>
                 <tr><td><a href="#enable-location-map-page"><code>EnableLocationMapPage</code></a></td><td>The full-window map page</td><td>On</td></tr>
+                <tr><td><a href="#location-map-route-source-plugins"><code>LocationMapRouteSourcePlugins</code></a></td><td>Plugins whose routes the map page may draw</td><td>Empty</td></tr>
                 <tr><td><a href="#location-map-packages-dir"><code>LocationMapPackagesDir</code></a></td><td>Where detail map packages are read from</td><td>Empty</td></tr>
                 <tr><td><a href="#location-map-packages"><code>LocationMapPackages</code></a></td><td>Install or remove one detail area</td><td>Not a stored value</td></tr>
             </tbody>
@@ -766,6 +767,31 @@
             outright, and that is deliberate: the page <em>is</em> the map, so there is no
             reduced version of it worth serving, where the readings page still has
             everything but the picture.
+        </p>
+
+        <h3 id="location-map-route-source-plugins" data-setting="LocationMapRouteSourcePlugins">Route source plugins <code>LocationMapRouteSourcePlugins</code></h3>
+
+        <table class="field-table">
+            <tbody>
+                <tr><td>Type</td><td>Text, plugin ids separated by commas</td></tr>
+                <tr><td>Default</td><td>Empty, meaning route source maps are off</td></tr>
+                <tr><td>Effect when empty</td><td>Every <code>/map?source=</code> address is refused with <a href="error-codes.html"><code>TF-12012</code></a>, and the bridge reports no <code>route-source</code> capability.</td></tr>
+                <tr><td>Requires</td><td><a href="#enable-location-map-page"><code>EnableLocationMapPage</code></a></td></tr>
+            </tbody>
+        </table>
+
+        <p>
+            Another plugin on this server can link to the map page with a path of its
+            own, <code>/map?source=/plugins/&lt;id&gt;/...</code>, and the page draws the
+            routes that path answers with. The reader's browser fetches the path with the
+            reader's own session, so the other plugin decides who may see each route; this
+            server never fetches it. Only plugins named here may be a source, so name only
+            plugins whose answers you trust: anyone who can post a link can point the map at any
+            path under them. An id that is not a valid plugin id, and this plugin's own id, are
+            ignored and logged with <a href="error-codes.html"><code>TF-10002</code></a> each
+            time the settings are saved. See
+            <a href="integration.html#route-source">Route source maps</a> for what the
+            other plugin serves.
         </p>
 
         <h3 id="location-map-packages-dir" data-setting="LocationMapPackagesDir">Detail map package directory <code>LocationMapPackagesDir</code></h3>
