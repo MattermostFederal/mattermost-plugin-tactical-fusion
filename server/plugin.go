@@ -184,16 +184,7 @@ func (p *Plugin) cyberFormats() cyber.Formats {
 // live each time somebody looks, so turning one off has to reach links already
 // out there.
 func (p *Plugin) locationMaps() location.Maps {
-	config := p.getConfiguration()
-	if !config.EnableLocation || !config.EnableLocationMap {
-		return location.Maps{}
-	}
-
-	return location.Maps{
-		Panel:  config.EnableLocationMapPanel,
-		Inline: config.EnableLocationMapInline,
-		Page:   config.EnableLocationMapPage,
-	}
+	return p.getConfiguration().locationMaps()
 }
 
 func (p *Plugin) cotEnabled() bool {

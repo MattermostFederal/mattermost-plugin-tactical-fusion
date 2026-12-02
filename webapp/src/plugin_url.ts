@@ -10,9 +10,12 @@ import manifest from 'manifest';
  * browser.
  */
 export function pluginBaseUrl(): string {
+    return `${siteBasename()}/plugins/${manifest.id}`;
+}
+
+export function siteBasename(): string {
     const globalWindow = typeof window === 'undefined' ? undefined : (window as {basename?: string});
-    const basename = globalWindow?.basename ?? '';
-    return `${basename}/plugins/${manifest.id}`;
+    return globalWindow?.basename ?? '';
 }
 
 /**
