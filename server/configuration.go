@@ -2,8 +2,14 @@ package main
 
 import (
 	"reflect"
+	"strings"
+	"unicode"
 
+	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/pkg/errors"
+
+	"github.com/MattermostFederal/mattermost-plugin-tactical-fusion/server/decorators/location"
+	"github.com/MattermostFederal/mattermost-plugin-tactical-fusion/server/errcode"
 )
 
 type configuration struct {
@@ -145,6 +151,8 @@ type configuration struct {
 	// only reader that answers a range without doing that.
 	LocationMapPackagesDir string
 
+	LocationMapRouteSourcePlugins string
+
 	// EnableCot is the switch for rendering a Cursor on Target event, and
 	// EnableCotFile decides whether an attached .xml or .cot file is read at
 	// post time. Both are false at zero, exactly as every switch above is.
@@ -177,6 +185,37 @@ type configuration struct {
 func (c *configuration) Clone() *configuration {
 	clone := *c
 	return &clone
+}
+
+func (c *configuration) routeSourcePlugins() []string {
+	allowed, _ := parseRouteSourcePlugins(c.LocationMapRouteSourcePlugins)
+	return allowed
+}
+
+func parseRouteSourcePlugins(raw string) (allowed, ignored []string) {
+	separator := func(r rune) bool { return r == ',' || unicode.IsSpace(r) }
+
+	for _, id := range strings.FieldsFunc(raw, separator) {
+		if !model.IsValidPluginId(id) || id == manifest.Id {
+			ignored = append(ignored, id)
+			continue
+		}
+		allowed = append(allowed, id)
+	}
+
+	return allowed, ignored
+}
+
+func (c *configuration) locationMaps() location.Maps {
+	if !c.EnableLocation || !c.EnableLocationMap {
+		return location.Maps{}
+	}
+
+	return location.Maps{
+		Panel:  c.EnableLocationMapPanel,
+		Inline: c.EnableLocationMapInline,
+		Page:   c.EnableLocationMapPage,
+	}
 }
 
 func (p *Plugin) getConfiguration() *configuration {
@@ -232,6 +271,11 @@ func (p *Plugin) OnConfigurationChange() error {
 	}
 
 	p.setConfiguration(configuration)
+
+	if _, ignored := parseRouteSourcePlugins(configuration.LocationMapRouteSourcePlugins); len(ignored) > 0 {
+		p.API.LogWarn("Route source plugins names entries that are not another plugin's id, so they are ignored",
+			"error_code", errcode.PluginRouteSourcePluginIgnored, "ignored", strings.Join(ignored, ", "))
+	}
 
 	p.reloadCyberDatasets()
 

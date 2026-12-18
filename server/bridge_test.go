@@ -639,6 +639,7 @@ func TestBridgeInfoListsTypesAndWhichAreOn(t *testing.T) {
 		APIVersion:    bridgeclient.APIVersion,
 		Types:         []string{"dtg", "location", "airport", "avreport", "frequency", "note", "cyber"},
 		EnabledTypes:  []string{"dtg", "airport", "avreport", "frequency", "note", "cyber"},
+		Capabilities:  []string{},
 	}
 	if !reflect.DeepEqual(info, want) {
 		t.Fatalf("info = %+v, want %+v", info, want)

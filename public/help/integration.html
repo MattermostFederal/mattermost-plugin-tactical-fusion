@@ -289,6 +289,105 @@
             after its format is switched off. The answer is the same for every caller.
         </p>
 
+        <h2 id="route-source">Route source maps</h2>
+
+        <p>
+            The full-window map page can draw routes that your plugin serves. Link a reader
+            to <code>/plugins/com.mattermost.plugin-tactical-fusion/map?source=</code>
+            followed by a URL-encoded path under <code>/plugins/&lt;your plugin id&gt;/</code>
+            on the same server, such as
+            <code>map?source=%2Fplugins%2Fcom.example.plugin%2Froutes%2F42</code>. The path
+            leaves out any site subpath, and may carry a query string.
+        </p>
+
+        <p>
+            The page's script fetches the path with a same-origin <code>GET</code> that
+            carries the reader's own session and an <code>X-Requested-With:
+            XMLHttpRequest</code> header, so your plugin sees the reader in
+            <code>Mattermost-User-Id</code> and decides what that reader may see. Tactical
+            Fusion's server never fetches it and never sees the answer. A redirect is not
+            followed, and your plugin has 10 seconds to answer.
+        </p>
+
+        <p>
+            <strong>Serve routes from a read-only <code>GET</code>.</strong> Anyone who can
+            post a link can point a reader's map at any path under your plugin, with any query
+            string, and the page asks again every minute while it is open. Nothing that path
+            answers leaves the reader's browser, but a <code>GET</code> that changes anything
+            would be repeated on the reader's behalf. For the same reason, do not treat the
+            <code>X-Requested-With</code> header as proof that the request came from your own
+            code.
+        </p>
+
+        <p>
+            A system admin must name your plugin in
+            <a href="admin.html#location-map-route-source-plugins">Route source plugins</a>,
+            and the <a href="admin.html#enable-location-map-page">map page</a> must be on.
+            A path for any other plugin, one longer than 2048 bytes once encoded, or one with
+            a scheme, a host, a <code>.</code> or <code>..</code> segment, an encoded slash, a
+            backslash or a fragment, is refused with 400 and <code>TF-12012</code> before the
+            page loads. Show route links only
+            when <code>info</code> lists <code>route-source</code> in
+            <code>capabilities</code>: it is listed only for a calling plugin that may use
+            it, and a release that predates it lists nothing.
+        </p>
+
+        <pre class="copyable" tabindex="0"><code>{
+  "version": "7",
+  "title": "QA700 / 09RQT",
+  "routes": [
+    {
+      "label": "A011",
+      "stops": [
+        {"label": "FT HOOD", "lat": 31.134, "lon": -97.775},
+        {"label": "ROBERT GRA", "airport": "KGRK"},
+        {"label": "RAMSTEIN", "airport": "ETAR"},
+        {"label": "CAMP ARIF", "unresolved": "ambiguous"}
+      ]
+    }
+  ]
+}</code></pre>
+
+        <table class="field-table">
+            <thead>
+                <tr><th>Field</th><th>Required</th><th>Meaning</th></tr>
+            </thead>
+            <tbody>
+                <tr><td><code>version</code></td><td>Yes</td><td>An opaque string, up to 64 characters, compared for equality only</td></tr>
+                <tr><td><code>title</code></td><td>No</td><td>Shown in the page's bar, up to 128 characters</td></tr>
+                <tr><td><code>routes</code></td><td>Yes</td><td>1 to 16 routes</td></tr>
+                <tr><td><code>routes[].label</code></td><td>Yes</td><td>The route's name in the legend, up to 64 characters</td></tr>
+                <tr><td><code>routes[].stops</code></td><td>Yes</td><td>1 to 16 stops, in the order the route visits them</td></tr>
+                <tr><td><code>stops[].label</code></td><td>Yes</td><td>The stop's name, up to 64 characters</td></tr>
+                <tr><td><code>stops[].lat</code>, <code>stops[].lon</code></td><td>One of three</td><td>Decimal degrees, WGS84, as numbers</td></tr>
+                <tr><td><code>stops[].airport</code></td><td>One of three</td><td>A four letter upper-case ICAO ident, placed from Tactical Fusion's own <a href="airfields.html">airfield data</a></td></tr>
+                <tr><td><code>stops[].unresolved</code></td><td>One of three</td><td>Why your plugin could not place the stop, up to 128 characters</td></tr>
+            </tbody>
+        </table>
+
+        <p>
+            Each stop carries exactly one of the three. The map draws each route's placed
+            stops and the legs between them in order, and lists every route and stop in a
+            legend. Each route takes the next of eight colors, so from the ninth route on the
+            colors repeat and the legend is what tells them apart. Text that carries a control
+            character or a bidirectional override is refused, because it could reorder what
+            the legend shows. A stop that cannot be placed, including an airfield
+            the data does not hold, is listed with its reason and breaks the line there
+            rather than being bridged. A route with fewer than two placed stops is listed but
+            not drawn. Fields the page does not know are ignored.
+        </p>
+
+        <p>
+            A body over 256 KiB, one that is not JSON, or one that breaks any rule above
+            draws nothing, and the page says the route could not be shown. A
+            <code>404</code> reads "There is no map here." While the page is open it fetches
+            the path again when the tab regains focus, at most every 10 seconds, and every
+            60 seconds while it is visible. When <code>version</code> changes it offers a
+            reload, which fetches and draws the current route; a reload that fails keeps the
+            route already drawn and says so. When the path starts answering
+            <code>404</code>, the page says the route is no longer available.
+        </p>
+
         <h2 id="tokens">Tokens each type reads</h2>
 
         <table>
@@ -452,7 +551,7 @@ default:
                     <td><code>GET</code></td>
                     <td><code>/com.mattermost.plugin-tactical-fusion/bridge/v1/info</code></td>
                     <td>None</td>
-                    <td>200 with <code>plugin_version</code>, <code>api_version</code>, <code>types</code> and <code>enabled_types</code></td>
+                    <td>200 with <code>plugin_version</code>, <code>api_version</code>, <code>types</code>, <code>enabled_types</code> and <code>capabilities</code></td>
                 </tr>
                 <tr>
                     <td><code>GET</code></td>

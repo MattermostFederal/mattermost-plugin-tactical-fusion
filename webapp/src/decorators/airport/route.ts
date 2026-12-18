@@ -14,7 +14,7 @@ export const AIRFIELDS_PROPS_VERSION = 1;
 
 export const MAX_ROUTE_AIRFIELDS = 64;
 
-const ROUTE_COLOR = AIRFIELD_COLOR;
+export const ROUTE_COLOR = AIRFIELD_COLOR;
 
 const LEG_WIDTH = '2';
 
@@ -91,7 +91,12 @@ export function payloadFor(airfield: RouteAirfield): AirportPayload {
     return {key, code: airfield.code};
 }
 
-function placed(airfield: RouteAirfield): {lat: number; lon: number} | null {
+export interface RoutePoint {
+    lat: number;
+    lon: number;
+}
+
+function placed(airfield: RouteAirfield): RoutePoint | null {
     if (airfield.format === '') {
         return null;
     }
@@ -113,19 +118,18 @@ export function routeMarkers(payload: RoutePayload): MapMarker[] {
     return markers;
 }
 
-export function routeLegs(payload: RoutePayload): MapShape[] {
+export function legsThrough(points: ReadonlyArray<RoutePoint | null>, color: string): MapShape[] {
     const legs: MapShape[] = [];
-    let run: Array<{lat: number; lon: number}> = [];
+    let run: RoutePoint[] = [];
 
     const flush = () => {
         if (run.length >= 2) {
-            legs.push({rings: [run], closed: false, color: ROUTE_COLOR, width: LEG_WIDTH});
+            legs.push({rings: [run], closed: false, color, width: LEG_WIDTH});
         }
         run = [];
     };
 
-    for (const airfield of payload.airfields) {
-        const point = placed(airfield);
+    for (const point of points) {
         if (point === null) {
             flush();
             continue;
@@ -135,6 +139,10 @@ export function routeLegs(payload: RoutePayload): MapShape[] {
     flush();
 
     return legs;
+}
+
+export function routeLegs(payload: RoutePayload): MapShape[] {
+    return legsThrough(payload.airfields.map(placed), ROUTE_COLOR);
 }
 
 export function drawsNothing(payload: RoutePayload): boolean {

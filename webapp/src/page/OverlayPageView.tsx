@@ -1,5 +1,6 @@
 import React from 'react';
 
+import {pageLayout as styles} from './layout';
 import type {OverlayPageData} from './payload';
 
 import {ReportMapCanvas, drawsNothing as reportDrawsNothing, mapLabel as reportLabel} from '../avreport/ReportMap';
@@ -13,23 +14,8 @@ import {AIRFIELDS_POST_TYPE, airfieldsFromProps, drawsNothing as airfieldsDrawNo
 import {openingCamera} from '../decorators/location/map/camera';
 import {GeoJsonMapCanvas, drawsNothing as geoJsonDrawsNothing, mapLabel, markersFor, shapesFor} from '../geojson/GeoJsonMap';
 import {GEOJSON_POST_TYPE, fromProps as geoJsonFromProps} from '../geojson/types';
-
-const styles: Record<string, React.CSSProperties> = {
-    root: {position: 'fixed', inset: 0, display: 'flex', flexDirection: 'column'},
-    map: {flex: 1, minHeight: 0},
-    bar: {
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'baseline',
-        gap: '4px 16px',
-        padding: '10px 16px',
-        fontSize: 13,
-        background: 'var(--center-channel-bg)',
-        borderTop: '1px solid rgba(var(--center-channel-color-rgb), 0.12)',
-    },
-    what: {fontWeight: 600},
-    empty: {padding: '24px 16px'},
-};
+import {RouteSourcePage} from '../routesource/RouteSourcePage';
+import {ROUTE_SOURCE_KIND, routeSourceFromBlob} from '../routesource/types';
 
 export const OVERLAY_UNREADABLE = 'This build cannot read what this post carries.';
 
@@ -44,6 +30,13 @@ export const OVERLAY_UNREADABLE = 'This build cannot read what this post carries
  * shapes worked out in Go.
  */
 export const OverlayPageView: React.FC<{data: OverlayPageData}> = ({data}) => {
+    if (data.kind === ROUTE_SOURCE_KIND) {
+        const source = routeSourceFromBlob(data.props);
+        if (source !== null) {
+            return <RouteSourcePage source={source}/>;
+        }
+    }
+
     const drawn = drawingFor(data);
 
     return (

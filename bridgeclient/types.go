@@ -13,6 +13,13 @@ const APIVersion = 1
 // plugin's own base path.
 const BridgePath = "/bridge/v1"
 
+// CapabilityRouteSource is reported in InfoResponse.Capabilities when the
+// full-window map page is on and an administrator has allowed the calling
+// plugin as a route source. The map page then draws the routes the calling
+// plugin serves at /map?source=/plugins/<plugin id>/<path>, fetched by the
+// reader's browser with the reader's own session.
+const CapabilityRouteSource = "route-source"
+
 // Decorator types accepted by Link.
 const (
 	// TypeDTG is a date-time group or an RFC 3339 timestamp, such as
@@ -138,6 +145,11 @@ type InfoResponse struct {
 	// EnabledTypes lists the types whose decoration an administrator has left
 	// on. A type can be enabled while some of its individual formats are off.
 	EnabledTypes []string `json:"enabled_types"`
+
+	// Capabilities lists the features beyond decoration that the calling
+	// plugin may use on this install right now, such as CapabilityRouteSource.
+	// It is never null, and a release that predates it leaves it empty.
+	Capabilities []string `json:"capabilities"`
 }
 
 // AirportResponse is one airfield's name and position.

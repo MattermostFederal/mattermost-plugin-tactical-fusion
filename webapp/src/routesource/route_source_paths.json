@@ -1,0 +1,46 @@
+{
+    "allowed": "com.example.routes",
+    "accepted": [
+        {"source": "/plugins/com.example.routes/route", "canonical": "/plugins/com.example.routes/route"},
+        {"source": "/plugins/com.example.routes/api/v1/cards/7", "canonical": "/plugins/com.example.routes/api/v1/cards/7"},
+        {"source": "/plugins/com.example.routes/route?card=7&row=A011", "canonical": "/plugins/com.example.routes/route?card=7&row=A011"},
+        {"source": "/plugins/com.example.routes/route?next=/../../api/v4/users/me", "canonical": "/plugins/com.example.routes/route?next=/../../api/v4/users/me"},
+        {"source": "/plugins/com.example.routes/QA700%20route", "canonical": "/plugins/com.example.routes/QA700%20route"},
+        {"source": "/plugins/com.example.routes/QA700 route", "canonical": "/plugins/com.example.routes/QA700%20route"},
+        {"source": "/plugins/com.example.routes/%252e%252e/route", "canonical": "/plugins/com.example.routes/%252e%252e/route"}
+    ],
+    "refused": [
+        "",
+        "https://example.com/plugins/com.example.routes/route",
+        "//example.com/plugins/com.example.routes/route",
+        "plugins/com.example.routes/route",
+        " /plugins/com.example.routes/route",
+        "/api/v4/users/me",
+        "/plugins/com.example.routes",
+        "/plugins/com.example.routes/",
+        "/plugins/com.example.routes/route/",
+        "/plugins/com.example.routes//route",
+        "/plugins//route",
+        "/plugins/com.example.routes/../com.example.other/route",
+        "/plugins/com.example.routes/./route",
+        "/plugins/com.example.routes/%2e%2e/com.example.other/route",
+        "/plugins/com.example.routes/.%2E/route",
+        "/plugins/com.example.routes/%2E/route",
+        "/plugins/com.example.routes/a%2Fb",
+        "/plugins/com.example.routes/a%2fb",
+        "/plugins/com.example.routes/a%5cb",
+        "/plugins/com.example.routes\\route",
+        "/plugins/com.example.routes/route#fragment",
+        "/plugins/com.example.routes/route\u0000",
+        "/plugins/com.example.routes/route\n",
+        "/plugins/com.example.routes/ro\tute",
+        "/plugins/com.example.routes/route%zz",
+        "/plugins/com%2Eexample.routes/route",
+        "/plugins/com.example.routes%2F../x/route"
+    ],
+    "refusedByAllowList": [
+        "/plugins/com.example.other/route",
+        "/plugins/Com.Example.Routes/route",
+        "/plugins/com.mattermost.plugin-tactical-fusion/api/v1/features"
+    ]
+}
